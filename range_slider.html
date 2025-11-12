@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Touch Slider</title>
+  <style>
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      margin: 0;
+      padding: 18px;
+      color: #111;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .range-slider-container {
+      max-width: 820px;
+      margin: 25px auto;
+    }
+
+    .qa-box {
+      padding: 18px;
+      margin-bottom: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 64px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .question,
+    .answer {
+      width: 100%;
+      text-align: center;
+      font-size: 1.2rem;
+      transition: opacity .4s, transform .4s;
+    }
+
+    .question.init-animate {
+      animation: qIn .6s forwards cubic-bezier(.2, .9, .2, 1);
+    }
+
+    @keyframes qIn {
+      from {
+        opacity: 0;
+        transform: translateY(-10px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .answer {
+      opacity: 0;
+      transform: translateY(6px);
+      display: none;
+    }
+
+    .answer.show {
+      display: block;
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .slider-container {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      column-gap: 5px;
+      align-items: center; /* Vertically centers all grid items */
+    }
+
+    .slider-box {
+      background: #fff;
+      border: 2px solid #00afd8;
+      padding: 0 15px 0;
+    }
+
+    .track-wrap {
+      position: relative;
+      padding: 18px 0;
+      touch-action: none;
+      user-select: none;
+    }
+
+    .tick {
+      position: absolute;
+      bottom: 0;
+      width: 1px;
+      height: 15px;
+      background: #00afd8;
+      transform: translateX(-50%);
+      border-radius: 2px;
+    }
+
+    .label {
+      position: absolute;
+      top: 0;
+      transform: translateX(-50%);
+      font-size: 1em;
+    }
+
+    .pointer {
+      position: absolute;
+      bottom: -18px;
+      width: 15px;
+      height: 30px;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+      z-index: 30;
+    }
+
+    .pointer_icon {
+      width: 0;
+      height: 0;
+      border-left: 8px solid transparent;
+      border-right: 8px solid transparent;
+      border-bottom: 20px solid #24408e;
+      cursor: pointer;
+    }
+
+    .tooltip {
+      position: absolute;
+      bottom: -15px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: #000000;
+      font-size: 1em;
+      white-space: nowrap;
+    }
+
+    .pointer.transition {
+      transition: left .32s cubic-bezier(.2, .9, .2, 1);
+    }
+
+    .tooltip.transition {
+      transition: opacity .32s, transform .32s;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="range-slider-container">
+    <div class="qa-box" id="qaBox">
+      <div class="question init-animate" id="questionText">
+        <strong style="color: #00afd8;">Question:</strong> On average, if a patient expects to live 10 more years, <strong>how many of those years would they be willing to give up, just to be rid of DED?</strong>
+      </div>
+      <div class="answer" id="answerText" aria-hidden="true">
+        <strong style="color: #00afd8;">Answer:</strong> On an average, patients expecting to live 10 more years would be <strong>willing to give up 1.6 years</strong> of that time to be rid of severe dry eye<sup style="line-height: 0;">1</sup>.
+      </div>
+    </div>
+    <div class="slider-container">
+      <div class="Years">Years</div>
+      <div class="slider-box">      
+        <div class="track-wrap" id="trackWrap">
+          <div class="track" id="track"></div>
+          <div class="pointer" id="pointer" style="left:100%;">
+            <span class="pointer_icon"></span>
+            <div class="tooltip" id="tooltip">10.0</div>
+          </div>
+          <div class="label" style="left:0%;">0</div>
+          <div class="label" style="left:100%;">10</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+    const track = document.getElementById('track');
+    const wrap = document.getElementById('trackWrap');
+    const pointer = document.getElementById('pointer');
+    const tooltip = document.getElementById('tooltip');
+    const q = document.getElementById('questionText');
+    const a = document.getElementById('answerText');
+
+    const ticks = 11;
+    for (let i = 0; i < ticks; i++) {
+      const tick = document.createElement('div');
+      tick.className = 'tick';
+      tick.style.left = `${(i / (ticks - 1)) * 100}%`;
+      wrap.appendChild(tick);
+    }
+
+    let rect = track.getBoundingClientRect();
+    const updateRect = () => { rect = track.getBoundingClientRect(); };
+    window.addEventListener('resize', updateRect);
+    window.addEventListener('orientationchange', () => setTimeout(updateRect, 120));
+
+    const posToVal = x => {
+      const clamped = Math.max(rect.left, Math.min(x, rect.right));
+      const ratio = (clamped - rect.left) / rect.width;
+      return Math.round(ratio * 100) / 10;
+    };
+
+    const valToPercent = v => (v / 10) * 100;
+
+    let value = 10;
+    const setValue = (v, { transition = false } = {}) => {
+      value = v;
+      pointer.classList.toggle('transition', transition);
+      tooltip.classList.toggle('transition', transition);
+      pointer.style.left = `${valToPercent(v)}%`;
+      tooltip.textContent = Number.isInteger(v) ? v.toString() : v.toFixed(1);
+      checkAnswer();
+    };
+
+    const checkAnswer = () => {
+      const match = value.toFixed(1) === '8.4';
+      if (match) {
+        q.style.opacity = 0;
+        q.style.transform = 'translateY(-6px)';
+        setTimeout(() => {
+          q.style.display = 'none';
+          a.style.display = 'block';
+          requestAnimationFrame(() => a.classList.add('show'));
+        }, 200);
+      } else if (a.classList.contains('show')) {
+        a.classList.remove('show');
+        setTimeout(() => {
+          a.style.display = 'none';
+          q.style.display = 'block';
+          q.style.opacity = 1;
+          q.style.transform = 'translateY(0)';
+        }, 250);
+      }
+    };
+
+    setValue(10);
+    setTimeout(() => q.classList.remove('init-animate'), 800);
+
+    let drag = false, moved = false, pid = null;
+
+    const handlePointerDown = e => {
+      pid = e.pointerId;
+      wrap.setPointerCapture(pid);
+      drag = true;
+      moved = false;
+      setValue(posToVal(e.clientX));
+      e.preventDefault();
+    };
+
+    const handlePointerMove = e => {
+      if (e.pointerId !== pid || !drag) return;
+      moved = true;
+      setValue(posToVal(e.clientX));
+      e.preventDefault();
+    };
+
+    const handlePointerUp = e => {
+      if (e.pointerId !== pid) return;
+      wrap.releasePointerCapture(pid);
+      if (!moved) {
+        setValue(posToVal(e.clientX), { transition: true });
+        setTimeout(() => {
+          pointer.classList.remove('transition');
+          tooltip.classList.remove('transition');
+        }, 350);
+      }
+      drag = false;
+      moved = false;
+      pid = null;
+    };
+
+    wrap.addEventListener('pointerdown', handlePointerDown, { passive: false });
+    wrap.addEventListener('pointermove', handlePointerMove, { passive: false });
+    wrap.addEventListener('pointerup', handlePointerUp, { passive: false });
+    wrap.addEventListener('pointercancel', () => {
+      drag = false;
+      moved = false;
+      pid = null;
+    });
+    wrap.addEventListener('touchmove', e => {
+      if (drag) e.preventDefault();
+    }, { passive: false });
+  })();
+  </script>
+</body>
+
+</html>
